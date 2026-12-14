@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { PortfolioProvider, usePortfolio } from './context/PortfolioContext';
+import { FirebaseErrorBoundary } from './components/FirebaseErrorBoundary';
 import { Navbar, NavSectionId } from './components/Navbar';
 import { HeroSection } from './components/HeroSection';
 import { AboutSection } from './components/AboutSection';
@@ -14,11 +15,6 @@ import { AdminLogin } from './components/AdminLogin';
 import { AdminDashboard } from './components/AdminDashboard';
 import { CvModal } from './components/CvModal';
 import { ScrollProgressBar } from './components/ScrollProgressBar';
-
-const ADMIN_AUTH_KEY = 'gehad_admin_auth';
-const ADMIN_EMAIL_KEY = 'gehad_admin_email';
-const ADMIN_PASSCODE = 'gehad2026';
-const OWNER_EMAILS = ['ghad03296@gmail.com', 'gehadzaghlol726@gmail.com'];
 
 const checkIsAdminPath = (): boolean => {
   if (typeof window === 'undefined') return false;
@@ -37,18 +33,13 @@ function PortfolioShell() {
     lang,
     toggleLanguage,
     unreadMessages,
+    isAdmin,
+    logoutAdmin,
     submitMessage,
   } = usePortfolio();
 
   const [activeSection, setActiveSection] = useState<NavSectionId>('home');
   const [isAdminRoute, setIsAdminRoute] = useState<boolean>(checkIsAdminPath);
-  const [isAdminAuthenticated, setIsAdminAuthenticated] = useState<boolean>(() => {
-    try {
-      return sessionStorage.getItem(ADMIN_AUTH_KEY) === 'true';
-    } catch {
-      return false;
-    }
-  });
   const [isCvOpen, setIsCvOpen] = useState(false);
 
   // Sync browser back/forward navigation with /admin route
@@ -123,29 +114,9 @@ function PortfolioShell() {
     }
   };
 
-  const handleLoginSuccess = (email: string) => {
-    try {
-      sessionStorage.setItem(ADMIN_AUTH_KEY, 'true');
-      sessionStorage.setItem(ADMIN_EMAIL_KEY, email);
-    } catch {
-      // ignore storage errors
-    }
-    setIsAdminAuthenticated(true);
+  const handleLogout = async () => {
+    await logoutAdmin();
   };
-
-  const handleLogout = () => {
-    try {
-      sessionStorage.removeItem(ADMIN_AUTH_KEY);
-      sessionStorage.removeItem(ADMIN_EMAIL_KEY);
-    } catch {
-      // ignore storage errors
-    }
-    setIsAdminAuthenticated(false);
-  };
-
-  const allowedEmails = Array.from(
-    new Set([...OWNER_EMAILS, portfolio.profile.email.trim().toLowerCase()].filter(Boolean))
-  );
 
   return (
     <div className="min-h-screen bg-slate-50 dark:bg-[#030712] text-slate-900 dark:text-slate-100 transition-colors duration-300">
@@ -160,26 +131,22 @@ function PortfolioShell() {
         onOpenCv={() => setIsCvOpen(true)}
         firstName={portfolio.profile.firstName}
         isAdminView={isAdminRoute}
-        isAdminAuthenticated={isAdminAuthenticated}
+        isAdminAuthenticated={isAdmin}
         unreadMessages={unreadMessages}
         onOpenAdmin={navigateToAdmin}
         onExitAdmin={() => navigateToPortfolio()}
       />
 
       {isAdminRoute ? (
-        isAdminAuthenticated ? (
+        isAdmin ? (
           <AdminDashboard
-            onLogout={handleLogout}
+            onLogout={() => {
+              void handleLogout();
+            }}
             onExitAdmin={() => navigateToPortfolio()}
           />
         ) : (
-          <AdminLogin
-            lang={lang}
-            allowedEmails={allowedEmails}
-            expectedPassword={ADMIN_PASSCODE}
-            onSuccess={handleLoginSuccess}
-            onBackToPortfolio={() => navigateToPortfolio()}
-          />
+          <AdminLogin onBackToPortfolio={() => navigateToPortfolio()} />
         )
       ) : (
         <>
@@ -222,7 +189,7 @@ function PortfolioShell() {
             profile={portfolio.profile}
             lang={lang}
             unreadMessages={unreadMessages}
-            isAdminAuthenticated={isAdminAuthenticated}
+            isAdminAuthenticated={isAdmin}
             onNavigate={scrollToSection}
             onOpenAdmin={navigateToAdmin}
           />
@@ -241,8 +208,10 @@ function PortfolioShell() {
 
 export default function App() {
   return (
-    <PortfolioProvider>
-      <PortfolioShell />
-    </PortfolioProvider>
+    <FirebaseErrorBoundary>
+      <PortfolioProvider>
+        <PortfolioShell />
+      </PortfolioProvider>
+    </FirebaseErrorBoundary>
   );
 }

@@ -1,0 +1,278 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global safety net: default-deny all unspecified paths
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Shared security primitives
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isAdmin() {
+      return isSignedIn() && (
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid)) ||
+        (
+          request.auth.token.email_verified == true &&
+          (
+            request.auth.token.email == 'ghad03296@gmail.com' ||
+            request.auth.token.email == 'gehadzaghlol726@gmail.com'
+          )
+        )
+      );
+    }
+
+    function isValidString(val, minLen, maxLen) {
+      return val is string && val.size() >= minLen && val.size() <= maxLen;
+    }
+
+    function isValidStringList(listVal, maxLen) {
+      return listVal is list && listVal.size() <= maxLen && (listVal.size() == 0 || listVal[0] is string);
+    }
+
+    // Entity validation blueprints
+    function isValidProfile(data) {
+      return data.keys().hasAll([
+        'firstName', 'lastName', 'roleTitle', 'bio', 'aboutSummary',
+        'education', 'institution', 'educationDuration', 'location',
+        'languages', 'strengths', 'availability', 'email', 'phone',
+        'whatsapp', 'githubUrl', 'linkedinUrl', 'portraitUrl', 'cvUrl', 'updatedAt'
+      ]) && data.keys().hasOnly([
+        'firstName', 'lastName', 'roleTitle', 'bio', 'aboutSummary',
+        'education', 'institution', 'educationDuration', 'location',
+        'languages', 'strengths', 'availability', 'email', 'phone',
+        'whatsapp', 'githubUrl', 'linkedinUrl', 'portraitUrl', 'cvUrl', 'updatedAt'
+      ]) &&
+      isValidString(data.firstName, 1, 80) &&
+      isValidString(data.lastName, 1, 80) &&
+      isValidString(data.roleTitle, 1, 200) &&
+      isValidString(data.bio, 1, 1000) &&
+      isValidString(data.aboutSummary, 1, 3000) &&
+      isValidString(data.education, 1, 200) &&
+      isValidString(data.institution, 1, 200) &&
+      isValidString(data.educationDuration, 1, 100) &&
+      isValidString(data.location, 1, 150) &&
+      isValidString(data.languages, 1, 200) &&
+      isValidString(data.strengths, 1, 200) &&
+      isValidString(data.availability, 1, 200) &&
+      isValidString(data.email, 3, 160) &&
+      isValidString(data.phone, 1, 60) &&
+      isValidString(data.whatsapp, 1, 60) &&
+      isValidString(data.githubUrl, 0, 500) &&
+      isValidString(data.linkedinUrl, 0, 500) &&
+      isValidString(data.portraitUrl, 0, 400000) &&
+      isValidString(data.cvUrl, 0, 400000) &&
+      data.updatedAt is timestamp;
+    }
+
+    function isValidProject(data) {
+      return data.keys().hasAll([
+        'title', 'category', 'summary', 'description', 'stack',
+        'year', 'repoUrl', 'liveUrl', 'featured', 'sortOrder', 'createdAt', 'updatedAt'
+      ]) && data.keys().hasOnly([
+        'title', 'category', 'summary', 'description', 'stack',
+        'year', 'repoUrl', 'liveUrl', 'featured', 'imageUrl', 'gallery',
+        'sortOrder', 'createdAt', 'updatedAt'
+      ]) &&
+      isValidString(data.title, 1, 160) &&
+      data.category in ['Web', 'Mobile', 'IoT & Hardware', 'Networking'] &&
+      isValidString(data.summary, 1, 600) &&
+      isValidString(data.description, 1, 4000) &&
+      isValidStringList(data.stack, 15) &&
+      isValidString(data.year, 1, 60) &&
+      isValidString(data.repoUrl, 0, 500) &&
+      isValidString(data.liveUrl, 0, 500) &&
+      data.featured is bool &&
+      data.sortOrder is number &&
+      data.createdAt is timestamp &&
+      data.updatedAt is timestamp &&
+      (!('imageUrl' in data) || isValidString(data.imageUrl, 0, 400000)) &&
+      (!('gallery' in data) || isValidStringList(data.gallery, 15));
+    }
+
+    function isValidSkill(data) {
+      return data.keys().hasAll(['name', 'category', 'level', 'sortOrder', 'createdAt']) &&
+        data.keys().hasOnly(['name', 'category', 'level', 'sortOrder', 'createdAt']) &&
+        isValidString(data.name, 1, 100) &&
+        data.category in [
+          'Programming Languages',
+          'Mobile Development',
+          'Web Development',
+          'Databases',
+          'Networking',
+          'Tools & Hardware'
+        ] &&
+        data.level is number &&
+        data.level >= 0 &&
+        data.level <= 100 &&
+        data.sortOrder is number &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidCertification(data) {
+      return data.keys().hasAll(['title', 'issuer', 'period', 'focus', 'category', 'sortOrder', 'createdAt']) &&
+        data.keys().hasOnly(['title', 'issuer', 'period', 'focus', 'category', 'sortOrder', 'createdAt']) &&
+        isValidString(data.title, 1, 180) &&
+        isValidString(data.issuer, 1, 180) &&
+        isValidString(data.period, 1, 80) &&
+        isValidString(data.focus, 1, 1000) &&
+        data.category in ['Mobile', 'Web', 'Hardware & IoT', 'Systems & OS'] &&
+        data.sortOrder is number &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidPost(data) {
+      return data.keys().hasAll(['title', 'category', 'date', 'readTime', 'excerpt', 'content', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['title', 'category', 'date', 'readTime', 'excerpt', 'content', 'createdAt', 'updatedAt']) &&
+        isValidString(data.title, 1, 200) &&
+        isValidString(data.category, 1, 100) &&
+        isValidString(data.date, 1, 60) &&
+        isValidString(data.readTime, 1, 60) &&
+        isValidString(data.excerpt, 1, 800) &&
+        isValidString(data.content, 1, 15000) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidMessage(data) {
+      return data.keys().hasAll(['name', 'email', 'subject', 'message', 'createdDate', 'read', 'createdAt']) &&
+        data.keys().hasOnly(['name', 'email', 'subject', 'message', 'createdDate', 'read', 'createdAt']) &&
+        isValidString(data.name, 1, 120) &&
+        isValidString(data.email, 3, 160) &&
+        data.email.matches('^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$') &&
+        isValidString(data.subject, 1, 200) &&
+        isValidString(data.message, 1, 4000) &&
+        isValidString(data.createdDate, 1, 40) &&
+        data.read is bool &&
+        data.createdAt is timestamp;
+    }
+
+    // Connection test probe
+    match /test/{docId} {
+      allow get: if isValidId(docId) && docId == 'connection';
+      allow list, write: if false;
+    }
+
+    // Public portfolio profile (docId = profile)
+    match /portfolio/{docId} {
+      allow get: if isValidId(docId) && docId == 'profile';
+      allow list: if false;
+      allow create: if isAdmin() && isValidId(docId) && docId == 'profile' &&
+        isValidProfile(incoming()) && incoming().updatedAt == request.time;
+      allow update: if isAdmin() && isValidId(docId) && docId == 'profile' &&
+        isValidProfile(incoming()) && incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'firstName', 'lastName', 'roleTitle', 'bio', 'aboutSummary',
+          'education', 'institution', 'educationDuration', 'location',
+          'languages', 'strengths', 'availability', 'email', 'phone',
+          'whatsapp', 'githubUrl', 'linkedinUrl', 'portraitUrl', 'cvUrl', 'updatedAt'
+        ]);
+      allow delete: if false;
+    }
+
+    // Public portfolio projects
+    match /projects/{projectId} {
+      allow get: if isValidId(projectId);
+      allow list: if true;
+      allow create: if isAdmin() && isValidId(projectId) &&
+        isValidProject(incoming()) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isAdmin() && isValidId(projectId) &&
+        isValidProject(incoming()) &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'title', 'category', 'summary', 'description', 'stack',
+          'year', 'repoUrl', 'liveUrl', 'featured', 'imageUrl', 'gallery',
+          'sortOrder', 'updatedAt'
+        ]);
+      allow delete: if isAdmin() && isValidId(projectId);
+    }
+
+    // Public portfolio skills
+    match /skills/{skillId} {
+      allow get: if isValidId(skillId);
+      allow list: if true;
+      allow create: if isAdmin() && isValidId(skillId) &&
+        isValidSkill(incoming()) && incoming().createdAt == request.time;
+      allow update: if isAdmin() && isValidId(skillId) &&
+        isValidSkill(incoming()) &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['name', 'category', 'level', 'sortOrder']);
+      allow delete: if isAdmin() && isValidId(skillId);
+    }
+
+    // Public portfolio certifications
+    match /certifications/{certId} {
+      allow get: if isValidId(certId);
+      allow list: if true;
+      allow create: if isAdmin() && isValidId(certId) &&
+        isValidCertification(incoming()) && incoming().createdAt == request.time;
+      allow update: if isAdmin() && isValidId(certId) &&
+        isValidCertification(incoming()) &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['title', 'issuer', 'period', 'focus', 'category', 'sortOrder']);
+      allow delete: if isAdmin() && isValidId(certId);
+    }
+
+    // Public portfolio blog posts
+    match /posts/{postId} {
+      allow get: if isValidId(postId);
+      allow list: if true;
+      allow create: if isAdmin() && isValidId(postId) &&
+        isValidPost(incoming()) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isAdmin() && isValidId(postId) &&
+        isValidPost(incoming()) &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'title', 'category', 'date', 'readTime', 'excerpt', 'content', 'updatedAt'
+        ]);
+      allow delete: if isAdmin() && isValidId(postId);
+    }
+
+    // Private contact messages (visitors may submit, only admin can read/update/delete)
+    match /messages/{messageId} {
+      allow get: if isAdmin() && isValidId(messageId);
+      allow list: if isAdmin();
+      allow create: if isValidId(messageId) &&
+        isValidMessage(incoming()) &&
+        incoming().read == false &&
+        incoming().createdAt == request.time;
+      allow update: if isAdmin() && isValidId(messageId) &&
+        isValidMessage(incoming()) &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().name == existing().name &&
+        incoming().email == existing().email &&
+        incoming().subject == existing().subject &&
+        incoming().message == existing().message &&
+        incoming().createdDate == existing().createdDate &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['read']);
+      allow delete: if isAdmin() && isValidId(messageId);
+    }
+
+    // Admin RBAC markers
+    match /admins/{uid} {
+      allow get: if isSignedIn() && isValidId(uid) && request.auth.uid == uid;
+      allow list, write: if false;
+    }
+  }
+}

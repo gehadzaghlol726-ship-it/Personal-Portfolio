@@ -16,7 +16,7 @@ import { Language, translations } from '../i18n/translations';
 interface ContactSectionProps {
   profile: ProfileData;
   lang: Language;
-  onSubmitMessage: (msg: Omit<ContactMessage, 'id' | 'createdAt' | 'read'>) => void;
+  onSubmitMessage: (msg: Omit<ContactMessage, 'id' | 'createdAt' | 'read'>) => Promise<void>;
 }
 
 export const ContactSection: React.FC<ContactSectionProps> = ({
@@ -28,7 +28,9 @@ export const ContactSection: React.FC<ContactSectionProps> = ({
   const [email, setEmail] = useState('');
   const [subject, setSubject] = useState('');
   const [message, setMessage] = useState('');
+  const [sending, setSending] = useState(false);
   const [submitted, setSubmitted] = useState(false);
+  const [sendError, setSendError] = useState('');
 
   const t = translations[lang];
   const shouldReduceMotion = useReducedMotion();
@@ -38,23 +40,31 @@ export const ContactSection: React.FC<ContactSectionProps> = ({
       ? t.about.locationValue
       : profile.location;
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!name.trim() || !email.trim() || !message.trim()) return;
+    if (!name.trim() || !email.trim() || !message.trim() || sending) return;
 
-    onSubmitMessage({
-      name: name.trim(),
-      email: email.trim(),
-      subject: subject.trim() || (lang === 'ar' ? 'رسالة من الموقع' : 'Portfolio Inquiry'),
-      message: message.trim(),
-    });
+    setSending(true);
+    setSendError('');
+    try {
+      await onSubmitMessage({
+        name: name.trim(),
+        email: email.trim(),
+        subject: subject.trim() || (lang === 'ar' ? 'رسالة من الموقع' : 'Portfolio Inquiry'),
+        message: message.trim(),
+      });
 
-    setName('');
-    setEmail('');
-    setSubject('');
-    setMessage('');
-    setSubmitted(true);
-    setTimeout(() => setSubmitted(false), 5000);
+      setName('');
+      setEmail('');
+      setSubject('');
+      setMessage('');
+      setSubmitted(true);
+      setTimeout(() => setSubmitted(false), 5000);
+    } catch {
+      setSendError(t.contact.sendError);
+    } finally {
+      setSending(false);
+    }
   };
 
   const contactCards = [
@@ -255,16 +265,23 @@ export const ContactSection: React.FC<ContactSectionProps> = ({
                 <div className="flex flex-wrap items-center justify-between gap-4">
                   <button
                     type="submit"
-                    className="inline-flex items-center gap-2 px-6 py-3 rounded-full text-sm font-semibold text-white bg-gradient-to-r from-blue-600 to-blue-500 hover:from-blue-500 hover:to-cyan-500 shadow-[0_0_24px_rgba(37,99,235,0.45)] transition-all duration-200 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400"
+                    disabled={sending}
+                    className="inline-flex items-center gap-2 px-6 py-3 rounded-full text-sm font-semibold text-white bg-gradient-to-r from-blue-600 to-blue-500 hover:from-blue-500 hover:to-cyan-500 shadow-[0_0_24px_rgba(37,99,235,0.45)] transition-all duration-200 disabled:opacity-60 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400"
                   >
                     <Send className="w-4 h-4 rtl:-scale-x-100" />
-                    <span>{t.contact.sendBtn}</span>
+                    <span>{sending ? t.contact.sendingBtn : t.contact.sendBtn}</span>
                   </button>
 
                   {submitted && (
                     <p className="inline-flex items-center gap-2 text-sm font-medium text-emerald-600 dark:text-emerald-400">
                       <CheckCircle2 className="w-4 h-4" />
                       <span>{t.contact.sentSuccess}</span>
+                    </p>
+                  )}
+
+                  {sendError && (
+                    <p role="alert" className="text-sm font-medium text-rose-600 dark:text-rose-400">
+                      {sendError}
                     </p>
                   )}
                 </div>

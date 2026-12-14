@@ -1,40 +1,56 @@
 import React, { useState } from 'react';
-import { ArrowLeft, Eye, EyeOff, Lock, Mail, ShieldCheck } from 'lucide-react';
-import { Language, translations } from '../i18n/translations';
+import { ArrowLeft, LogOut, ShieldAlert, ShieldCheck } from 'lucide-react';
+import { usePortfolio } from '../context/PortfolioContext';
+import { translations } from '../i18n/translations';
 
 interface AdminLoginProps {
-  lang: Language;
-  allowedEmails: string[];
-  expectedPassword: string;
-  onSuccess: (email: string) => void;
   onBackToPortfolio: () => void;
 }
 
-export const AdminLogin: React.FC<AdminLoginProps> = ({
-  lang,
-  allowedEmails,
-  expectedPassword,
-  onSuccess,
-  onBackToPortfolio,
-}) => {
+export const AdminLogin: React.FC<AdminLoginProps> = ({ onBackToPortfolio }) => {
+  const { lang, authUser, isAdmin, signInWithGoogle, logoutAdmin } = usePortfolio();
   const t = translations[lang];
-  const [email, setEmail] = useState('');
-  const [password, setPassword] = useState('');
-  const [showPassword, setShowPassword] = useState(false);
+  const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
 
-  const handleSubmit = (e: React.FormEvent) => {
-    e.preventDefault();
-    const normalizedEmail = email.trim().toLowerCase();
-    const isEmailAllowed = allowedEmails.some(
-      (allowed) => allowed.trim().toLowerCase() === normalizedEmail
-    );
+  const handleGoogleSignIn = async () => {
+    setError('');
+    setLoading(true);
+    try {
+      await signInWithGoogle();
+    } catch (err) {
+      const code =
+        typeof err === 'object' && err !== null && 'code' in err
+          ? String((err as { code?: unknown }).code)
+          : '';
+      if (code === 'auth/unauthorized-domain') {
+        setError(t.adminLogin.unauthorizedDomain);
+      } else if (code !== 'auth/popup-closed-by-user') {
+        setError(t.adminLogin.errorGeneric);
+      }
+    } finally {
+      setLoading(false);
+    }
+  };
 
-    if (isEmailAllowed && password.trim() === expectedPassword) {
-      setError('');
-      onSuccess(normalizedEmail);
-    } else {
-      setError(t.adminLogin.errorInvalid);
+  const handleSwitchAccount = async () => {
+    setError('');
+    setLoading(true);
+    try {
+      await logoutAdmin();
+      await signInWithGoogle();
+    } catch (err) {
+      const code =
+        typeof err === 'object' && err !== null && 'code' in err
+          ? String((err as { code?: unknown }).code)
+          : '';
+      if (code === 'auth/unauthorized-domain') {
+        setError(t.adminLogin.unauthorizedDomain);
+      } else if (code !== 'auth/popup-closed-by-user') {
+        setError(t.adminLogin.errorGeneric);
+      }
+    } finally {
+      setLoading(false);
     }
   };
 
@@ -64,7 +80,7 @@ export const AdminLogin: React.FC<AdminLoginProps> = ({
         </div>
 
         <div className="flex items-center justify-center w-14 h-14 rounded-2xl bg-gradient-to-br from-blue-600 to-cyan-500 text-white shadow-[0_0_28px_rgba(37,99,235,0.45)] mb-5">
-          <Lock className="w-6 h-6" />
+          <ShieldCheck className="w-6 h-6" />
         </div>
 
         <h1 className="font-[var(--font-display)] text-2xl sm:text-3xl font-bold text-slate-950 dark:text-white">
@@ -74,82 +90,72 @@ export const AdminLogin: React.FC<AdminLoginProps> = ({
           {t.adminLogin.subtitle}
         </p>
 
-        <form onSubmit={handleSubmit} className="mt-6 space-y-4">
-          <div>
-            <label
-              htmlFor="admin-email"
-              className="block text-xs font-semibold text-slate-700 dark:text-slate-200 mb-1.5"
-            >
-              {t.adminLogin.emailLabel}
-            </label>
-            <div className="relative">
-              <Mail className="pointer-events-none absolute start-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
-              <input
-                id="admin-email"
-                type="email"
-                required
-                autoFocus
-                value={email}
-                onChange={(e) => {
-                  setEmail(e.target.value);
-                  if (error) setError('');
-                }}
-                placeholder={t.adminLogin.emailPlaceholder}
-                className="w-full ps-10 pe-4 py-3 rounded-xl bg-slate-50 dark:bg-[#030712] border border-slate-300 dark:border-blue-500/30 text-slate-900 dark:text-white placeholder:text-slate-400 focus:outline-none focus:border-blue-500 dark:focus:border-cyan-400 transition-colors"
-              />
+        {authUser && !isAdmin ? (
+          <div className="mt-6 space-y-4">
+            <div className="p-4 rounded-xl bg-amber-50 dark:bg-amber-500/10 border border-amber-200 dark:border-amber-500/30 space-y-1.5">
+              <div className="flex items-center gap-2 text-sm font-semibold text-amber-800 dark:text-amber-300">
+                <ShieldAlert className="w-4 h-4 shrink-0" />
+                <span>{t.adminLogin.wrongAccountTitle}</span>
+              </div>
+              <p className="text-xs leading-relaxed text-amber-700 dark:text-amber-200/90">
+                <span className="font-[var(--font-mono)] font-semibold">
+                  {authUser.email}
+                </span>{' '}
+                {t.adminLogin.wrongAccountMsg}
+              </p>
             </div>
-          </div>
 
-          <div>
-            <label
-              htmlFor="admin-password"
-              className="block text-xs font-semibold text-slate-700 dark:text-slate-200 mb-1.5"
+            <button
+              type="button"
+              disabled={loading}
+              onClick={handleSwitchAccount}
+              className="w-full inline-flex items-center justify-center gap-2.5 px-6 py-3 rounded-full text-sm font-semibold text-white bg-gradient-to-r from-blue-600 to-blue-500 hover:from-blue-500 hover:to-cyan-500 shadow-[0_0_24px_rgba(37,99,235,0.45)] transition-all disabled:opacity-60 cursor-pointer"
             >
-              {t.adminLogin.passwordLabel}
-            </label>
-            <div className="relative">
-              <input
-                id="admin-password"
-                type={showPassword ? 'text' : 'password'}
-                required
-                value={password}
-                onChange={(e) => {
-                  setPassword(e.target.value);
-                  if (error) setError('');
-                }}
-                placeholder={t.adminLogin.passwordPlaceholder}
-                className="w-full pe-11 ps-4 py-3 rounded-xl bg-slate-50 dark:bg-[#030712] border border-slate-300 dark:border-blue-500/30 text-slate-900 dark:text-white placeholder:text-slate-400 focus:outline-none focus:border-blue-500 dark:focus:border-cyan-400 transition-colors"
-              />
-              <button
-                type="button"
-                onClick={() => setShowPassword((prev) => !prev)}
-                aria-label={
-                  showPassword ? t.adminLogin.hidePassword : t.adminLogin.showPassword
-                }
-                className="absolute inset-y-0 end-0 px-3.5 flex items-center text-slate-500 dark:text-slate-400 hover:text-blue-600 dark:hover:text-white cursor-pointer"
+              <LogOut className="w-4 h-4" />
+              <span>{t.adminLogin.switchAccountBtn}</span>
+            </button>
+          </div>
+        ) : (
+          <div className="mt-6 space-y-4">
+            {error && (
+              <p
+                role="alert"
+                className="text-xs font-medium text-rose-600 dark:text-rose-400 bg-rose-50 dark:bg-rose-500/10 border border-rose-200 dark:border-rose-500/30 rounded-xl px-3.5 py-2.5 leading-relaxed"
               >
-                {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
-              </button>
-            </div>
-          </div>
+                {error}
+              </p>
+            )}
 
-          {error && (
-            <p
-              role="alert"
-              className="text-xs font-medium text-rose-600 dark:text-rose-400 bg-rose-50 dark:bg-rose-500/10 border border-rose-200 dark:border-rose-500/30 rounded-xl px-3.5 py-2.5"
+            <button
+              type="button"
+              disabled={loading}
+              onClick={handleGoogleSignIn}
+              className="w-full inline-flex items-center justify-center gap-3 px-6 py-3.5 rounded-full text-sm font-semibold text-slate-900 dark:text-white bg-white dark:bg-[#0B1B3B] border border-slate-300 dark:border-blue-500/40 hover:border-blue-500 dark:hover:border-cyan-400 shadow-sm hover:shadow-[0_0_24px_rgba(37,99,235,0.3)] transition-all disabled:opacity-60 cursor-pointer"
             >
-              {error}
-            </p>
-          )}
-
-          <button
-            type="submit"
-            className="w-full inline-flex items-center justify-center gap-2 px-6 py-3 rounded-full text-sm font-semibold text-white bg-gradient-to-r from-blue-600 to-blue-500 hover:from-blue-500 hover:to-cyan-500 shadow-[0_0_24px_rgba(37,99,235,0.45)] transition-all cursor-pointer"
-          >
-            <Lock className="w-4 h-4" />
-            <span>{t.adminLogin.submitBtn}</span>
-          </button>
-        </form>
+              <svg className="w-5 h-5 shrink-0" viewBox="0 0 24 24" aria-hidden="true">
+                <path
+                  fill="#4285F4"
+                  d="M23.745 12.27c0-.7-.06-1.4-.19-2.07H12v4.51h6.6c-.29 1.52-1.14 2.82-2.4 3.68v3.05h3.88c2.27-2.09 3.665-5.17 3.665-9.17z"
+                />
+                <path
+                  fill="#34A853"
+                  d="M12 24c3.24 0 5.95-1.08 7.93-2.91l-3.88-3.05c-1.08.72-2.45 1.16-4.05 1.16-3.12 0-5.77-2.11-6.72-4.96H1.29v3.14C3.26 21.3 7.31 24 12 24z"
+                />
+                <path
+                  fill="#FBBC05"
+                  d="M5.28 14.24c-.24-.72-.38-1.49-.38-2.24s.14-1.52.38-2.24V6.62H1.29C.47 8.24 0 10.06 0 12s.47 3.76 1.29 5.38l3.99-3.14z"
+                />
+                <path
+                  fill="#EA4335"
+                  d="M12 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C17.95 1.19 15.24 0 12 0 7.31 0 3.26 2.7 1.29 6.62l3.99 3.14c.95-2.85 3.6-4.96 6.72-4.96z"
+                />
+              </svg>
+              <span>
+                {loading ? t.adminLogin.signingInBtn : t.adminLogin.googleBtn}
+              </span>
+            </button>
+          </div>
+        )}
       </div>
     </main>
   );

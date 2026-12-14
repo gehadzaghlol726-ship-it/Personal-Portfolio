@@ -109,9 +109,9 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   const [postExcerpt, setPostExcerpt] = useState('');
   const [postContent, setPostContent] = useState('');
 
-  const handleSaveProfile = (e: React.FormEvent) => {
+  const handleSaveProfile = async (e: React.FormEvent) => {
     e.preventDefault();
-    updateProfile(profileForm);
+    await updateProfile(profileForm);
     setProfileSaved(true);
     setTimeout(() => setProfileSaved(false), 3000);
   };
@@ -119,12 +119,16 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   const handlePortraitFile = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
+    if (file.size > 280 * 1024) {
+      setCvError(t.admin.profile.cvTooLarge);
+      return;
+    }
     const reader = new FileReader();
     reader.onload = () => {
       if (typeof reader.result === 'string') {
         const updated = { ...profileForm, portraitUrl: reader.result };
         setProfileForm(updated);
-        updateProfile(updated);
+        void updateProfile(updated);
       }
     };
     reader.readAsDataURL(file);
@@ -133,7 +137,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   const handleCvPdfFile = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
-    if (file.size > 2.5 * 1024 * 1024) {
+    if (file.size > 280 * 1024) {
       setCvError(t.admin.profile.cvTooLarge);
       return;
     }
@@ -143,7 +147,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
       if (typeof reader.result === 'string') {
         const updated = { ...profileForm, cvUrl: reader.result };
         setProfileForm(updated);
-        updateProfile(updated);
+        void updateProfile(updated);
         setProfileSaved(true);
         setTimeout(() => setProfileSaved(false), 3000);
       }
@@ -153,7 +157,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
 
   const handleProjectImageFile = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
-    if (!file) return;
+    if (!file || file.size > 280 * 1024) return;
     const reader = new FileReader();
     reader.onload = () => {
       if (typeof reader.result === 'string') {
